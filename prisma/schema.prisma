@@ -1,0 +1,185 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+/**
+ * ===========================
+ * ENUMS
+ * ===========================
+ */
+
+enum Rol {
+  ADMIN
+  VENTANILLA
+  KIOSKO
+  TV
+}
+
+enum EstadoVentanilla {
+  ACTIVA
+  INACTIVA
+}
+
+enum EstadoGestion {
+  ACTIVA
+  INACTIVA
+}
+
+enum EstadoTurno {
+  PENDIENTE
+  LLAMANDO
+  ATENDIENDO
+  FINALIZADO
+  CANCELADO
+  REASIGNADO
+}
+
+/**
+ * ===========================
+ * USUARIO
+ * ===========================
+ */
+
+model Usuario {
+  usuarioId    Int     @id @default(autoincrement())
+  nombre       String
+  email        String  @unique
+  passwordHash String
+  rol          Rol     @default(KIOSKO)
+  activo       Boolean @default(true)
+
+  // 1:1 (opcional) con Ventanilla
+  ventanilla Ventanilla?
+
+  // Turnos atendidos por este usuario
+  turnosAtendidos Turno[] @relation("TurnoAtendidoPorUsuario")
+
+  // Reasignaciones donde actúa como supervisor
+  reasignaciones HistorialReasignacion[] @relation("HistorialSupervisor")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/**
+ * ===========================
+ * VENTANILLA
+ * ===========================
+ */
+
+model Ventanilla {
+  ventanillaId Int              @id @default(autoincrement())
+  nombre       String
+  estado       EstadoVentanilla @default(ACTIVA)
+  activo       Boolean          @default(true)
+
+  usuarioId Int?     @unique
+  usuario   Usuario? @relation(fields: [usuarioId], references: [usuarioId], map: "fk_ventanilla_usuario")
+
+  // Turnos asignados a esta ventanilla
+  turnos Turno[] @relation("TurnoAsignadoAVentanilla")
+
+  // Historial de reasignaciones desde / hacia esta ventanilla
+  reasignacionesDesde HistorialReasignacion[] @relation("HistDesdeVentanilla")
+  reasignacionesHacia HistorialReasignacion[] @relation("HistHaciaVentanilla")
+
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  ventanillaGestions VentanillaGestion[]
+}
+
+/**
+ * ===========================
+ * GESTION
+ * ===========================
+ */
+
+model Gestion {
+  gestionId Int           @id @default(autoincrement())
+  nombre    String
+  estado    EstadoGestion @default(ACTIVA)
+  activo    Boolean       @default(true)
+
+  ventanillas VentanillaGestion[]
+  turnos      Turno[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/**
+ * ===========================
+ * N:N VENTANILLA - GESTION
+ * ===========================
+ */
+
+model VentanillaGestion {
+  ventanillaId Int
+  gestionId    Int
+  activo       Boolean @default(true)
+
+  ventanilla Ventanilla @relation(fields: [ventanillaId], references: [ventanillaId], map: "fk_vg_ventanilla")
+  gestion    Gestion    @relation(fields: [gestionId], references: [gestionId], map: "fk_vg_gestion")
+
+  @@id([ventanillaId, gestionId])
+}
+
+/**
+ * ===========================
+ * TURNO
+ * ===========================
+ */
+
+model Turno {
+  turnoId Int         @id @default(autoincrement())
+  codigo  String
+  estado  EstadoTurno @default(PENDIENTE)
+
+  // Gestión a la que pertenece
+  gestionId Int
+  gestion   Gestion @relation(fields: [gestionId], references: [gestionId], map: "fk_turno_gestion")
+
+  // Ventanilla a la que está asignado
+  ventanillaId Int?
+  ventanilla   Ventanilla? @relation("TurnoAsignadoAVentanilla", fields: [ventanillaId], references: [ventanillaId], map: "fk_turno_ventanilla")
+
+  // Usuario que lo atendió
+  atendidoPorId Int?
+  atendidoPor   Usuario? @relation("TurnoAtendidoPorUsuario", fields: [atendidoPorId], references: [usuarioId], map: "fk_turno_usuario")
+
+  reasignado Boolean @default(false)
+
+  // Historial de reasignaciones de este turno
+  reasignaciones HistorialReasignacion[] @relation("HistorialTurno")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+/**
+ * ===========================
+ * HISTORIAL DE REASIGNACIÓN
+ * ===========================
+ */
+
+model HistorialReasignacion {
+  historialId Int @id @default(autoincrement())
+
+  turnoId Int
+  turno   Turno @relation("HistorialTurno", fields: [turnoId], references: [turnoId], map: "fk_hist_turno")
+
+  desdeVentanillaId Int?
+  desdeVentanilla   Ventanilla? @relation("HistDesdeVentanilla", fields: [desdeVentanillaId], references: [ventanillaId], map: "fk_hist_desde")
+
+  haciaVentanillaId Int
+  haciaVentanilla   Ventanilla @relation("HistHaciaVentanilla", fields: [haciaVentanillaId], references: [ventanillaId], map: "fk_hist_hacia")
+
+  supervisorId Int
+  supervisor   Usuario @relation("HistorialSupervisor", fields: [supervisorId], references: [usuarioId], map: "fk_hist_supervisor")
+
+  fecha DateTime @default(now())
+}
